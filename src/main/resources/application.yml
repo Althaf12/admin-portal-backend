@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: AdminPortal
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8085
+  # Only the Cloudflare tunnel on this machine needs to reach it
+  address: 127.0.0.1
+
+app:
+  # production or test: which services on this machine the portal shows
+  environment: production
+  session:
+    idle-minutes: 30
+    max-hours: 8
+  cookie:
+    secure: true
+
+# Metrics have a port of their own that only this machine can reach. Tests use a random port (src/test/resources/config).
+management:
+  server:
+    port: 9185
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: admin-portal
