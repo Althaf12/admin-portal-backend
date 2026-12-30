@@ -10,6 +10,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -142,12 +144,23 @@ public class LogReader {
         return new Page(found, last[0], end == SystemCommands.End.FINISHED);
     }
 
-    /** How many errors each of these services logged since then. */
-    public int errorsSince(Services.Service service, long since) {
-        int[] errors = {0};
+    /** How many errors a service logged in each of the 24 hours before now, the oldest first. */
+    public int[] errorsByHour(Services.Service service, long now) {
+        int[] errors = new int[24];
+        int[] seen = {0};
+        long since = now - 24 * 3600_000L;
         commands.run(List.of("journalctl", "--quiet", "--no-pager", "--output=cat", "--unit=" + service.unit(),
-                "--since=@" + since / 1000, "--grep=^\\S+ +(ERROR|FATAL) \\d+ ---"), LIMIT, line -> ++errors[0] < 10_000);
-        return errors[0];
+                "--since=@" + since / 1000, "--grep=^\\S+ +(ERROR|FATAL) \\d+ ---"), LIMIT, line -> {
+            // Every line of an app begins with its time: 2026-12-29T20:53:44.665+05:30
+            try {
+                long at = OffsetDateTime.parse(line.substring(0, line.indexOf(' '))).toInstant().toEpochMilli();
+                if (at >= since) errors[(int) Math.min(23, (at - since) / 3600_000L)]++;
+            } catch (DateTimeParseException ex) {
+                // Not a line of an app after all
+            }
+            return ++seen[0] < 10_000;
+        });
+        return errors;
     }
 
     private static void finish(String service, Map<String, Entry> open, Map<String, LinkedList<String>> details, Filter filter, List<Entry> found) {

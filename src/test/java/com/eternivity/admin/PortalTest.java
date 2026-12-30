@@ -65,6 +65,10 @@ class PortalTest {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         String url = TestDatabase.start();
+        DemoData.fill(url);
+        registry.add("app.viewer.url", () -> url.replace("/admin_test", "/eternivity_admin"));
+        registry.add("app.viewer.username", () -> DemoData.VIEWER);
+        registry.add("app.viewer.password", () -> "viewer-test");
         registry.add("spring.datasource.url", () -> url);
         registry.add("spring.datasource.username", () -> "root");
         registry.add("spring.datasource.password", () -> "");
@@ -98,7 +102,7 @@ class PortalTest {
 
     @Test
     void onlyAnAdminsSignInReachesTheCodeAndOnlyTheCodeOpensTheRest() throws Exception {
-        for (String path : new String[]{"/api/session", "/api/overview", "/api/logs", "/api/logs/new", "/api/activity", "/api/nothing"}) {
+        for (String path : new String[]{"/api/session", "/api/overview", "/api/logs", "/api/logs/new", "/api/activity", "/api/data", "/api/data/auth/users", "/api/nothing"}) {
             assertThat(call(null, null, "GET", path, null).status()).as(path).isEqualTo(401);
             Reply stranger = call(UUID.randomUUID().toString(), null, "GET", path, null);
             assertThat(stranger.status()).as(path).isEqualTo(403);
@@ -194,9 +198,25 @@ class PortalTest {
     }
 
     @Test
+    void showsTablesAndRemembersWhoLooked() throws Exception {
+        String open = open(register());
+        assertThat(call(ADMIN, open, "GET", "/api/data", null).body()).hasSize(6);
+        JsonNode rows = call(ADMIN, open, "GET", "/api/data/expense/expenses?search=petrol&where=user_id~is~" + ADMIN + "&where=expense_amount~to~500&size=5", null).body();
+        assertThat(rows.get("rows")).hasSize(5);
+        assertThat(rows.get("rows").get(0).get(2).asString()).isEqualTo("Petrol");
+        assertThat(call(ADMIN, open, "GET", "/api/data/expense/expenses?where=user_id", null).status()).isEqualTo(400);
+        assertThat(call(ADMIN, open, "GET", "/api/data/mysql/user", null).status()).isEqualTo(404);
+        assertThat(call(ADMIN, open, "POST", "/api/data/expense/expenses", "{}").status()).as("only reading").isEqualTo(405);
+        assertThat(call(ADMIN, open, "GET", "/api/activity", null).raw().body()).contains("\"data\"", "expense, expenses, search: petrol, user_id is " + ADMIN);
+    }
+
+    @Test
     void theOverviewSaysWhatIsDown() throws Exception {
+        COMMANDS.app(clock.millis() - 90 * 60_000, "task-reminder-backend", "ERROR", "Mail refused");
         JsonNode overview = call(ADMIN, open(register()), "GET", "/api/overview", null).body();
         assertThat(overview.get("apps")).hasSize(8);
+        assertThat(overview.get("apps").get(4).get("errorsByHour")).hasSize(24);
+        assertThat(overview.get("apps").get(4).get("errorsByHour").get(22).asInt()).as("an hour and a half ago").isEqualTo(1);
         assertThat(overview.get("apps").get(3).get("name").asString()).isEqualTo("Cricket Scorer");
         assertThat(overview.get("apps").get(3).get("state").asString()).isEqualTo("down");
         assertThat(overview.get("apps").get(6).get("state").asString()).isEqualTo("up");

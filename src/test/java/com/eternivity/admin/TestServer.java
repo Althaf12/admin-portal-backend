@@ -36,7 +36,7 @@ public class TestServer {
                 String unit = units[i * 7 % 5];
                 if (i % 37 == 5) {
                     String id = Integer.toHexString(0x7f3a91c2 + i * 7919);
-                    journal.write(at, unit, "java", "2026-12-29T20:53:44.665+05:30 ERROR 42 --- [app] [nio-8081-exec-1] [" + id + "] c.e.e.GlobalExceptionHandler             : Unexpected error");
+                    journal.write(at, unit, "java", java.time.Instant.ofEpochMilli(at).atOffset(java.time.ZoneOffset.ofHoursMinutes(5, 30)) + " ERROR 42 --- [app] [nio-8081-exec-1] [" + id + "] c.e.e.GlobalExceptionHandler             : Unexpected error");
                     journal.write(at + 1, unit, "java", "java.lang.IllegalStateException: The statement has no table on page 2");
                     for (int n = 0; n < 14; n++) journal.write(at + 1, unit, "java", "\tat com.eternivity.example.StatementReader.read(StatementReader.java:" + (40 + n) + ")");
                 } else if (i % 11 == 3) journal.app(at, unit, "WARN", "HikariPool-1 - Thread starvation or clock leap detected (housekeeper delta=1m2s)");
@@ -79,8 +79,10 @@ public class TestServer {
 
     public static void main(String[] args) {
         SpringApplication app = new SpringApplication(AdminPortalApplication.class, Demo.class, DemoAuth.class);
-        app.setDefaultProperties(Map.of(
-                "spring.datasource.url", TestDatabase.start(),
+        String url = TestDatabase.start();
+        DemoData.fill(url);
+        java.util.Map<String, Object> settings = new java.util.HashMap<>(Map.of(
+                "spring.datasource.url", url,
                 "spring.datasource.username", "root",
                 "spring.datasource.password", "",
                 "jwt.secret", PortalTest.SECRET,
@@ -89,6 +91,8 @@ public class TestServer {
                 "app.token-key", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "app.cors.allowed-origins", "http://localhost:5180",
                 "app.cookie.secure", "false"));
+        settings.putAll(Map.of("app.viewer.url", url.replace("/admin_test", "/eternivity_admin"), "app.viewer.username", DemoData.VIEWER, "app.viewer.password", "viewer-test"));
+        app.setDefaultProperties(settings);
         app.run(args);
     }
 }

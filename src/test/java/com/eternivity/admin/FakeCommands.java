@@ -22,7 +22,7 @@ public class FakeCommands extends SystemCommands {
 
     /** A line as the apps write it. */
     public void app(long at, String unit, String level, String message) {
-        write(at, unit, "java", "2026-12-29T20:53:44.665+05:30 " + (level.length() == 4 ? " " : "") + level
+        write(at, unit, "java", java.time.Instant.ofEpochMilli(at).atOffset(java.time.ZoneOffset.ofHoursMinutes(5, 30)).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME) + " " + (level.length() == 4 ? " " : "") + level
                 + " 4242 --- [app] [           main] c.e.Example                              : " + message);
     }
 
@@ -49,7 +49,7 @@ public class FakeCommands extends SystemCommands {
             String json = "{\"__CURSOR\":\"" + cursor(l.n) + "\",\"__REALTIME_TIMESTAMP\":\"" + l.at * 1000 + "\",\"PRIORITY\":\"6\",\"SYSLOG_IDENTIFIER\":\""
                     + l.identifier + "\",\"" + ("systemd".equals(l.identifier) ? "UNIT" : "_SYSTEMD_UNIT") + "\":\"" + l.unit + ".service\",\"MESSAGE\":"
                     + (l.text.startsWith("bytes:") ? Arrays.toString(l.text.substring(6).getBytes(java.nio.charset.StandardCharsets.UTF_8)) : quote(l.text)) + "}";
-            if (!line.test(json)) return End.STOPPED;
+            if (!line.test(command.contains("--output=cat") ? l.text : json)) return End.STOPPED;
         }
         return End.FINISHED;
     }

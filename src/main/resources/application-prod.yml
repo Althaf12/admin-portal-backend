@@ -16,5 +16,10 @@ app:
   token-key: ${admin_token_key}
   # Needed once, to register the authenticator. Useless afterwards.
   setup-key: ${admin_setup_key:}
+  # A login that can only read, and only what db/viewer-grants.sql allows. Without it the portal has no database pages.
+  viewer:
+    url: ${db_url_admin}
+    username: ${db_viewer_username:}
+    password: ${db_viewer_password:}
   cors:
     allowed-origins: ${admin_origin:https://admin.eternivity.com}

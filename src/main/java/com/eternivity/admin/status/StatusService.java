@@ -30,9 +30,9 @@ import java.util.regex.Pattern;
 @Component
 public class StatusService {
 
-    /** state: up, starting, failing (runs but answers with an error or not at all) or down. */
+    /** errorsByHour: the last 24 hours, the oldest first. state: up, starting, failing (runs but answers with an error or not at all) or down. */
     public record App(String id, String name, boolean app, String state, Long startedAt, Long restarts, Long memoryBytes,
-                      Integer answerMillis, String version, Long installedAt, Integer errorsLastDay, Requests requests) {}
+                      Integer answerMillis, String version, Long installedAt, int[] errorsByHour, Requests requests) {}
 
     /** Counted since the app last started. */
     public record Requests(long total, long failed) {}
@@ -44,7 +44,7 @@ public class StatusService {
 
     public record Overview(long at, String environment, List<App> apps, Machine machine, Backup backup) {}
 
-    private record Cached(long at, int errors) {}
+    private record Cached(long at, int[] errors) {}
 
     private static final Pattern REQUEST_COUNT = Pattern.compile("^http_server_requests_seconds_count\\{(.*)} ([0-9.E+]+)$");
     private static final Pattern STATUS = Pattern.compile("status=\"(\\d+)\"");
@@ -104,14 +104,14 @@ public class StatusService {
             }
         }
         return new App(service.id(), service.name(), service.app(), state, started, number(unit.get("NRestarts")), number(unit.get("MemoryCurrent")),
-                answer, version, installed, service.app() ? errorsLastDay(service) : null, requests);
+                answer, version, installed, service.app() ? errorsByHour(service) : null, requests);
     }
 
-    private Integer errorsLastDay(Services.Service service) {
+    private int[] errorsByHour(Services.Service service) {
         long now = clock.millis();
         Cached cached = errors.get(service.id());
         if (cached == null || now - cached.at > 60_000) {
-            cached = new Cached(now, logs.errorsSince(service, now - 24 * 3600_000L));
+            cached = new Cached(now, logs.errorsByHour(service, now));
             errors.put(service.id(), cached);
         }
         return cached.errors;
